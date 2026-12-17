@@ -10,7 +10,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "users")
 public class User {
-    protected User() {} // Takes the database columns and convert to java objects
+    protected User() {} // just instantiates an empty User object, and then Hibernate populates the private fields from the database columns afterward using reflection.
     //user_id
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
