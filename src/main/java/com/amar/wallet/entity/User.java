@@ -11,6 +11,15 @@ import java.util.UUID;
 @Table(name = "users")
 public class User {
     protected User() {} // just instantiates an empty User object, and then Hibernate populates the private fields from the database columns afterward using reflection.
+    // created because we want to access this constructor from another package, inside the Service layer.
+    public User(String userName, LocalDate dob, String userPhoneNumber, String userEmail, AccountStatus accountStatus, String passwordHash) {
+        this.userName = userName;
+        this.dob = dob;
+        this.userPhoneNumber = userPhoneNumber;
+        this.userEmail = userEmail;
+        this.accountStatus = accountStatus;
+        this.passwordHash = passwordHash;
+    }
     //user_id
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -102,5 +111,9 @@ public class User {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 }
