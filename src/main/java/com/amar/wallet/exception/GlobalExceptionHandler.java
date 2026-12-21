@@ -18,6 +18,16 @@ public class GlobalExceptionHandler {
     }
     // I already had fixed key/value pair so used Map.of() instead of new HashMap()
 
+    @ExceptionHandler(InactiveAccountException.class)
+    public ResponseEntity<Map<String, String>> handleStatusNotFound(InactiveAccountException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleResourcesNotFound(ResourceNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> notValid(MethodArgumentNotValidException ex) {
         Map <String, String> errors = new HashMap<>();

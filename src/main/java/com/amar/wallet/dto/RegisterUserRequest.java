@@ -4,7 +4,6 @@ import jakarta.validation.constraints.*;
 
 import java.time.LocalDate;
 
-
 //This is the information we get as a request from the client and then we process it in service layer before sending response.
 public record RegisterUserRequest(
         @NotBlank
