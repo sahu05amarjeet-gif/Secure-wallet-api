@@ -1,5 +1,10 @@
 package com.amar.wallet.repository;
 
-public class LedgerEntryRepository {
+import com.amar.wallet.entity.LedgerEntry;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.UUID;
+
+public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> {
 
 }

@@ -9,7 +9,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "ledger_entries")
-public class LedgerEntry {
+    public class LedgerEntry {
     protected LedgerEntry(){}
 
     public LedgerEntry(BigDecimal amount, EntryType entryType, Wallet wallet, Transaction transaction) {
