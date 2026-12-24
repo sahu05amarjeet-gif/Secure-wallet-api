@@ -47,11 +47,11 @@ public class TransactionService {
         }
 
         //Happy path
-        BigDecimal amount = request.amount();
+        BigDecimal amount = request.amount(); // The amount I want to deposit.
         String normalizedIdempotencyKey = idempotencyKey.strip();
         Optional<Transaction> existingTxn = transactionRepository.findByTransactionKey(normalizedIdempotencyKey);
 
-        if (existingTxn.isPresent()) {
+        if (existingTxn.isPresent()) { // If my transaction key is present then immediately return it. No further scanning.
             return response(existingTxn.get());
         }
 
