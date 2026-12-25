@@ -3,6 +3,7 @@ package com.amar.wallet.controller;
 
 import com.amar.wallet.dto.DepositRequest;
 import com.amar.wallet.dto.TransactionResponse;
+import com.amar.wallet.dto.TransferRequest;
 import com.amar.wallet.service.TransactionService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,12 @@ public class TransactionController {
     public ResponseEntity<TransactionResponse> deposit(@Valid @RequestBody DepositRequest request, @RequestHeader("Idempotency-Key") String idempotencyKey) {
         TransactionResponse response = transactionService.registerDeposit(idempotencyKey, request);
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/transfer")
+    public ResponseEntity<TransactionResponse> transfer(@Valid @RequestBody TransferRequest request, @RequestHeader("Idempotency-Key") String idempotencyKey) {
+        TransactionResponse transferResponse = transactionService.transfer(idempotencyKey, request);
+        return ResponseEntity.ok(transferResponse);
     }
 
 }

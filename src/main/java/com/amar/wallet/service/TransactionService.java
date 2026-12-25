@@ -2,6 +2,7 @@ package com.amar.wallet.service;
 
 import com.amar.wallet.dto.DepositRequest;
 import com.amar.wallet.dto.TransactionResponse;
+import com.amar.wallet.dto.TransferRequest;
 import com.amar.wallet.entity.LedgerEntry;
 import com.amar.wallet.entity.Transaction;
 import com.amar.wallet.entity.Wallet;
@@ -11,9 +12,11 @@ import com.amar.wallet.enums.TransactionType;
 import com.amar.wallet.enums.WalletStatus;
 import com.amar.wallet.exception.InactiveAccountException;
 import com.amar.wallet.exception.ResourceNotFoundException;
+import com.amar.wallet.exception.SelfTransferRejectionException;
 import com.amar.wallet.repository.LedgerEntryRepository;
 import com.amar.wallet.repository.TransactionRepository;
 import com.amar.wallet.repository.WalletRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -87,6 +90,94 @@ public class TransactionService {
         return response(savedTransaction);
     }
 
+    @Transactional
+    public TransactionResponse transfer(String idempotencyKey, TransferRequest request) {
+        // Fast-Fail check
+        if (request.receiverWalletId() == null || request.senderWalletId() == null) {
+            throw new ResourceNotFoundException("Receiver or Sender walletId can't be null");
+        }
+
+        if (request.receiverWalletId().equals(request.senderWalletId())) {
+            throw new SelfTransferRejectionException("Enter a valid different walletId");
+        }
+
+
+        validateInput(request.amount(), idempotencyKey);
+
+        BigDecimal amount = request.amount();
+        String normalizedKey = idempotencyKey.strip();
+        Optional<Transaction> checkingTxn = transactionRepository.findByTransactionKey(normalizedKey);
+
+        if (checkingTxn.isPresent()) {return response(checkingTxn.get());}
+
+        //Normalizing currency
+        String normalizedCurrency = request.currency().strip().toUpperCase(Locale.ROOT);
+
+        //Lock.. MOST IMP STEP.. Follow the order to prevent deadlock
+        Wallet senderWallet;
+        Wallet receiverWallet;
+        if (request.senderWalletId().compareTo(request.receiverWalletId()) < 0) {
+            senderWallet = walletRepository.findByIdForUpdate(request.senderWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid senderId"));
+            receiverWallet = walletRepository.findByIdForUpdate(request.receiverWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid receiverId"));
+        }
+        else {
+            receiverWallet = walletRepository.findByIdForUpdate(request.receiverWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid receiverId"));
+            senderWallet = walletRepository.findByIdForUpdate(request.senderWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid senderId"));
+        }
+
+        validateStatusAndCurrency(senderWallet, receiverWallet, normalizedCurrency);
+        senderWallet.debit(amount);
+        receiverWallet.credit(amount);
+
+        EntryType senderEntryType = EntryType.DEBIT;
+        EntryType receiverEntryType = EntryType.CREDIT;
+
+        TransactionStatus status = TransactionStatus.COMPLETED;
+        TransactionType type = TransactionType.TRANSFER;
+
+        Transaction newTransaction = new Transaction(status, idempotencyKey, senderWallet.getUser(), type, amount, normalizedCurrency);
+
+        Transaction savedTransaction = transactionRepository.save(newTransaction);
+
+        LedgerEntry newSenderEntry = new LedgerEntry(amount, senderEntryType, senderWallet, savedTransaction);
+        LedgerEntry newReceiverEntry = new LedgerEntry(amount, receiverEntryType, receiverWallet, savedTransaction);
+
+        ledgerEntryRepository.save(newSenderEntry);
+        ledgerEntryRepository.save(newReceiverEntry);
+
+
+        return response(savedTransaction);
+
+    }
+
+    private void validateStatusAndCurrency(Wallet senderWallet, Wallet receiverWallet, String normalizedCurrency) {
+        WalletStatus walletStatus = WalletStatus.ACTIVATE;
+        if (receiverWallet.getWalletStatus() != walletStatus) {
+            throw new InactiveAccountException("receiverWallet account is not active");
+        }
+
+        if (senderWallet.getWalletStatus() != walletStatus) {
+            throw new InactiveAccountException("senderWallet account is not active");
+        }
+
+        if (!normalizedCurrency.equals(receiverWallet.getCurrency())) {
+            throw new IllegalArgumentException("Transfer currency does not match receiverWallet currency");
+        }
+
+        if (!normalizedCurrency.equals(senderWallet.getCurrency())) {
+            throw new IllegalArgumentException("Transfer currency does not match senderWallet currency");
+        }
+    }
+
+    private void validateInput(BigDecimal amount, String idempotencyKey) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Invalid amount");
+        }
+
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+    }
     private TransactionResponse response(Transaction transaction) {
         return new TransactionResponse(
                 transaction.getTransactionId(),
