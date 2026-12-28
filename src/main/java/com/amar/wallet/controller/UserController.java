@@ -1,7 +1,10 @@
 package com.amar.wallet.controller;
 
 import com.amar.wallet.dto.RegisterUserRequest;
+import com.amar.wallet.dto.UserLoginRequest;
+import com.amar.wallet.dto.UserLoginResponse;
 import com.amar.wallet.dto.UserResponse;
+import com.amar.wallet.service.AuthService;
 import com.amar.wallet.service.UserService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -15,14 +18,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("api/v1/users/")
 public class UserController {
     private final UserService userService;
+    private final AuthService authService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, AuthService authService) {
         this.userService = userService;
+        this.authService = authService;
     }
 
     @PostMapping("/register")
     public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterUserRequest request) {
         UserResponse userResponse = userService.registerUser(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(userResponse);
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<UserLoginResponse> login(@Valid @RequestBody UserLoginRequest request) {
+        UserLoginResponse response = authService.login(request);
+        return ResponseEntity.ok(response);
     }
 }
