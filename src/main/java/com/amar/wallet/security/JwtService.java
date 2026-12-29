@@ -1,10 +1,13 @@
 package com.amar.wallet.security;
 
 
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
@@ -35,5 +38,35 @@ public class JwtService {
     private SecretKey getSigningKey(String secret) { //secret = base 64 encoded string
         byte[] decodedValue = Decoders.BASE64.decode(secret); //decode -> converts it into byte[]
         return Keys.hmacShaKeyFor(decodedValue); //hmacShaKeyFor -> Converts those bytes into a cryptographic SecretKey. and returns the JWT Signing.
+    }
+
+    private Claims extractAllClaims(String token) {
+        return Jwts.parser()
+                .verifyWith(getSigningKey(secret))
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+    }
+
+    public String extractUserEmail(String token) {
+        return extractAllClaims(token).getSubject();
+    }
+
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+        try {
+            Claims claims = extractAllClaims(token);
+            String email = claims.getSubject();
+            if (email == null || email.isBlank()) {
+                return false;
+            }
+            Date tokenExpiration = claims.getExpiration();
+            if (tokenExpiration == null) {
+                return false;
+            }
+            boolean isTokenExpired = tokenExpiration.before(new Date());
+            return email.equals(userDetails.getUsername()) && !isTokenExpired;
+        } catch (JwtException | IllegalArgumentException ex) {
+            return false;
+        }
     }
 }
