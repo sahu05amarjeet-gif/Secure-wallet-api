@@ -11,6 +11,7 @@ import com.amar.wallet.exception.ResourceNotFoundException;
 import com.amar.wallet.exception.InactiveAccountException;
 import com.amar.wallet.repository.UserRepository;
 import com.amar.wallet.repository.WalletRepository;
+import com.amar.wallet.security.CustomUserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
@@ -43,8 +44,11 @@ public class WalletService {
     }
     //Why this method? : Because when the user enters its walletId, I can show them object returned by it, its not creating of new obj its just fetching and displaying the result
     @Transactional(readOnly = true)
-    public WalletResponse fetchSingleWallet(UUID walletId) { //Get request fetches the Id from the URL and then searched inside repo
+    public WalletResponse fetchSingleWallet(UUID walletId, UUID userId) { //Get request fetches the Id from the URL and then searched inside repo
         Wallet wallet = walletRepository.findById(walletId).orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
+        if (!wallet.getUser().getUserId().equals(userId)){ //.equals() compares the UUID's value, while != compares the object's memory reference
+            throw new ResourceNotFoundException("Wallet not found");
+        }
         return savedWalletResponse(wallet);
     }
 
@@ -63,10 +67,10 @@ public class WalletService {
     }
 
     @Transactional
-    public WalletResponse registerWallet(RegisterWalletRequest request) {
+    public WalletResponse registerWallet(RegisterWalletRequest request, UUID userId) {
         String updatedCurrency = request.currency().toUpperCase(Locale.ROOT).strip();
 
-        User user = userRepository.findById(request.userId()).orElseThrow(() -> new ResourceNotFoundException("User with this Id is not found"));
+        User user = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User with this Id is not found"));
 
         AccountStatus status = AccountStatus.ACTIVATE;
 
@@ -74,7 +78,7 @@ public class WalletService {
             throw new InactiveAccountException("User account is not active");
         }
 
-        if (walletRepository.existsByUser_UserIdAndCurrency(request.userId(), updatedCurrency)) {
+        if (walletRepository.existsByUser_UserIdAndCurrency(userId, updatedCurrency)) {
             throw new DuplicateResourceException("Wallet with same User Id and Currency already exists");
         }
 

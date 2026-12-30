@@ -2,6 +2,7 @@ package com.amar.wallet.service;
 
 import com.amar.wallet.dto.LedgerEntryResponse;
 import com.amar.wallet.entity.LedgerEntry;
+import com.amar.wallet.entity.Wallet;
 import com.amar.wallet.exception.ResourceNotFoundException;
 import com.amar.wallet.repository.LedgerEntryRepository;
 import com.amar.wallet.repository.WalletRepository;
@@ -23,10 +24,12 @@ public class LedgerEntryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<LedgerEntryResponse> getLedgerEntryResponse(UUID walletId, Pageable pageable) {
+    public Page<LedgerEntryResponse> getLedgerEntryResponse(UUID walletId, UUID userId, Pageable pageable) {
         // Fast-fail check
-        if (!walletRepository.existsById(walletId)) {
-            throw new ResourceNotFoundException("WalletId not found");
+        Wallet wallet = walletRepository.findById(walletId).orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
+
+        if (!wallet.getUser().getUserId().equals(userId)) {
+            throw new ResourceNotFoundException("Wallet not found");
         }
         Page<LedgerEntry> entryPage = ledgerEntryRepository.findByWallet_WalletId(walletId, pageable);
         return entryPage.map(this::mapToResponse);
