@@ -10,6 +10,7 @@ import com.amar.wallet.enums.EntryType;
 import com.amar.wallet.enums.TransactionStatus;
 import com.amar.wallet.enums.TransactionType;
 import com.amar.wallet.enums.WalletStatus;
+import com.amar.wallet.exception.DuplicateResourceException;
 import com.amar.wallet.exception.InactiveAccountException;
 import com.amar.wallet.exception.ResourceNotFoundException;
 import com.amar.wallet.exception.SelfTransferRejectionException;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class TransactionService {
@@ -39,7 +41,7 @@ public class TransactionService {
     }
 
     @Transactional
-    public TransactionResponse registerDeposit(String idempotencyKey, DepositRequest request) {
+    public TransactionResponse registerDeposit(String idempotencyKey, DepositRequest request, UUID userId) {
         // Check if the key entered by the user is same if same return it immediately because due to network glitch the server might be sending the same key again we shouldn't let it pass by or touch the wallet again to make the payment
         // Fast - Fail method, Bad Path
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
@@ -55,14 +57,21 @@ public class TransactionService {
         Optional<Transaction> existingTxn = transactionRepository.findByTransactionKey(normalizedIdempotencyKey);
 
         if (existingTxn.isPresent()) { // If my transaction key is present then immediately return it. No further scanning.
+            Transaction checkingTxn = existingTxn.get();
+            if (!checkingTxn.getInitiatedByUser().getUserId().equals(userId)) { //Different user sending the same Idempotency Key.. Not allowed.
+                throw new DuplicateResourceException("Idempotency key is already used");
+            }
             return response(existingTxn.get());
         }
 
         String normalizedCurrency = request.currency().toUpperCase(Locale.ROOT).strip();
 
         //Pessimistic lock
-        Wallet wallet = walletRepository.findByIdForUpdate(request.walletId()).orElseThrow(() -> new ResourceNotFoundException("Wallet Id not found"));
+        Wallet wallet = walletRepository.findByIdForUpdate(request.walletId()).orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
 
+        if (!wallet.getUser().getUserId().equals(userId)) {
+            throw new ResourceNotFoundException("Wallet not found");
+        }
         //Guard check
         WalletStatus walletStatus = WalletStatus.ACTIVATE;
         if (wallet.getWalletStatus() != walletStatus) {
@@ -91,7 +100,7 @@ public class TransactionService {
     }
 
     @Transactional
-    public TransactionResponse transfer(String idempotencyKey, TransferRequest request) {
+    public TransactionResponse transfer(String idempotencyKey, TransferRequest request, UUID userId) {
         // Fast-Fail check
         if (request.receiverWalletId() == null || request.senderWalletId() == null) {
             throw new ResourceNotFoundException("Receiver or Sender walletId can't be null");
@@ -100,15 +109,19 @@ public class TransactionService {
         if (request.receiverWalletId().equals(request.senderWalletId())) {
             throw new SelfTransferRejectionException("Enter a valid different walletId");
         }
-
-
         validateInput(request.amount(), idempotencyKey);
 
         BigDecimal amount = request.amount();
         String normalizedKey = idempotencyKey.strip();
         Optional<Transaction> checkingTxn = transactionRepository.findByTransactionKey(normalizedKey);
 
-        if (checkingTxn.isPresent()) {return response(checkingTxn.get());}
+        if (checkingTxn.isPresent()) {
+            Transaction existingTxn = checkingTxn.get();
+            if (!existingTxn.getInitiatedByUser().getUserId().equals(userId)) { //Makes sure that User B haven't sent the User A Key. If yes.. return immediately.
+                throw new DuplicateResourceException("Idempotency key is already used");
+            }
+            return response(existingTxn);
+        }
 
         //Normalizing currency
         String normalizedCurrency = request.currency().strip().toUpperCase(Locale.ROOT);
@@ -117,12 +130,16 @@ public class TransactionService {
         Wallet senderWallet;
         Wallet receiverWallet;
         if (request.senderWalletId().compareTo(request.receiverWalletId()) < 0) {
-            senderWallet = walletRepository.findByIdForUpdate(request.senderWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid senderId"));
-            receiverWallet = walletRepository.findByIdForUpdate(request.receiverWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid receiverId"));
+            senderWallet = walletRepository.findByIdForUpdate(request.senderWalletId()).orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
+            receiverWallet = walletRepository.findByIdForUpdate(request.receiverWalletId()).orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
         }
         else {
-            receiverWallet = walletRepository.findByIdForUpdate(request.receiverWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid receiverId"));
-            senderWallet = walletRepository.findByIdForUpdate(request.senderWalletId()).orElseThrow(() -> new ResourceNotFoundException("Invalid senderId"));
+            receiverWallet = walletRepository.findByIdForUpdate(request.receiverWalletId()).orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
+            senderWallet = walletRepository.findByIdForUpdate(request.senderWalletId()).orElseThrow(() -> new ResourceNotFoundException("Wallet not found"));
+        }
+
+        if (!senderWallet.getUser().getUserId().equals(userId)) { // Always match the wallet Id with wallet Id only not userId.
+            throw new ResourceNotFoundException("Wallet not found");
         }
 
         validateStatusAndCurrency(senderWallet, receiverWallet, normalizedCurrency);
@@ -135,7 +152,7 @@ public class TransactionService {
         TransactionStatus status = TransactionStatus.COMPLETED;
         TransactionType type = TransactionType.TRANSFER;
 
-        Transaction newTransaction = new Transaction(status, idempotencyKey, senderWallet.getUser(), type, amount, normalizedCurrency);
+        Transaction newTransaction = new Transaction(status, normalizedKey, senderWallet.getUser(), type, amount, normalizedCurrency);
 
         Transaction savedTransaction = transactionRepository.save(newTransaction);
 
