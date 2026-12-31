@@ -177,8 +177,6 @@ spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.format_sql=true
 ```
 
-Never commit actual database credentials or other secrets.
-
 ### 4. Run the Application
 
 Using Maven Wrapper:
@@ -250,12 +248,12 @@ This project is also a practical learning experience involving:
 - [x] PasswordEncoder configuration
 - [x] User registration controller
 - [ ] Complete and test registration workflow
-- [ ] Global exception handling
-- [ ] Wallet creation and management
-- [ ] Transaction processing
-- [ ] Double-entry ledger implementation
-- [ ] Idempotency implementation
-- [ ] Pessimistic locking
+- [x] Global exception handling
+- [x] Wallet creation and management
+- [x] Transaction processing
+- [x] Double-entry ledger implementation
+- [x] Idempotency implementation
+- [x] Pessimistic locking
 - [ ] Integration and concurrency testing
 - [ ] API documentation
 
